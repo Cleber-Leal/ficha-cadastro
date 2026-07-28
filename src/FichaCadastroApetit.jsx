@@ -866,7 +866,7 @@ export default function FichaCadastroApetit() {
                         <div style={s.instrucoes}>
                             <p style={s.instrTitle}>ℹ️ Informações de Pagamento</p>
                             {[
-                                "Os pagamentos são realizados apenas nos dias 01, 11 e 21 de cada mês (ou no dia útil subsequente).",
+                                "Os pagamentos são realizados apenas nos dias 01, 11 e 21  ou, em caso da unidade GPA Ribeirão das Neves, dias 03 e 18 de cada mês (ou no dia útil subsequente).",
                                 "O prazo de pagamento se inicia após a emissão da nota fiscal.",
                                 "O Grupo Dela Foods não autoriza o desconto ou antecipação de seus títulos junto a quaisquer instituições financeiras.",
                                 "O beneficiário do título deve ser OBRIGATORIAMENTE o emissor da NF.",
