@@ -209,7 +209,7 @@ const s = StyleSheet.create({
     lineHeight: 1.3,
   },
   instrucDestaque: {
-    backgroundColor: "#FFF3CD",
+    backgroundColor: "#f3ef07",
     borderLeft: "2pt solid #E65100",
     borderRadius: 2,
     paddingVertical: 3,
@@ -245,6 +245,15 @@ const s = StyleSheet.create({
   },
   controleField: {
     flex: 1,
+  },
+  // Observações — bloco de largura total abaixo da linha de controle
+  controleObsWrap: {
+    marginTop: 4,
+  },
+  controleObsBox: {
+    borderBottom: `0.75pt solid ${BORDER}`,
+    paddingBottom: 2,
+    minHeight: 22,
   },
 
   // Categorias
@@ -376,8 +385,10 @@ function SectionHeader({ title }) {
   );
 }
 
+
+
 // ── Componente Principal ──────────────────────────────────────────────────────
-export default function FichaFornecedorPDF({ dados, anexoBase64, anexoMimeType }) {
+export default function FichaFornecedorPDF({ dados, anexoBase64 = [] }) {
   const d = dados || {};
   const today = new Date().toLocaleDateString("pt-BR");
 
@@ -390,7 +401,7 @@ export default function FichaFornecedorPDF({ dados, anexoBase64, anexoMimeType }
   });
 
   return (
-    <Document title={`${d.razaoSocial || "Fornecedor"} - ${d.cnpj? d.cnpj.replace(/\D/g, "") : ""}`}>
+    <Document title={`${d.razaoSocial || "Fornecedor"} - ${d.cnpj ? d.cnpj.replace(/\D/g, "") : ""}`}>
       <Page size="A4" style={s.page}>
 
         {/* ── CABEÇALHO ── */}
@@ -474,12 +485,12 @@ export default function FichaFornecedorPDF({ dados, anexoBase64, anexoMimeType }
                 {["Perecíveis", "Hortifruti", "Estocáveis", "Eventos",
                   "Lanchonete", "Indiretos", "Padaria", "Imobilizado",
                   "Gás", "Serviços", "Outros"].map((item) => (
-                  <Checkbox
-                    key={item}
-                    label={item}
-                    checked={isChecked(d.insumos, item)}
-                  />
-                ))}
+                    <Checkbox
+                      key={item}
+                      label={item}
+                      checked={isChecked(d.insumos, item)}
+                    />
+                  ))}
               </View>
               {d.outrosInsumos ? (
                 <View style={{ marginTop: 3 }}>
@@ -498,12 +509,12 @@ export default function FichaFornecedorPDF({ dados, anexoBase64, anexoMimeType }
                 {["Alagoas", "Pernambuco", "Bahia", "Paraná", "Goiás",
                   "Santa Catarina", "Minas Gerais", "São Paulo",
                   "Mato Grosso", "CD", "Mato Grosso do Sul", "Paraíba"].map((r) => (
-                  <Checkbox
-                    key={r}
-                    label={r}
-                    checked={isChecked(d.regioes, r)}
-                  />
-                ))}
+                    <Checkbox
+                      key={r}
+                      label={r}
+                      checked={isChecked(d.regioes, r)}
+                    />
+                  ))}
               </View>
               {d.outraUF ? (
                 <View style={{ marginTop: 3 }}>
@@ -616,9 +627,16 @@ export default function FichaFornecedorPDF({ dados, anexoBase64, anexoMimeType }
               <Text style={s.fieldLabel}>Status</Text>
               <View style={s.fieldBox} />
             </View>
-            <View style={s.controleField}>
-              <Text style={s.fieldLabel}>Observações</Text>
-              <View style={s.fieldBox} />
+          </View>
+          {/* Observações — campo de texto de largura total, preenchido pelo formulário */}
+          <View style={s.controleObsWrap}>
+            <Text style={s.fieldLabel}>Observações</Text>
+            <View style={s.controleObsBox}>
+              {d.observacoesControle ? (
+                <Text style={s.fieldValue}>{d.observacoesControle}</Text>
+              ) : (
+                <Text style={s.fieldEmpty}>—</Text>
+              )}
             </View>
           </View>
         </View>
@@ -638,7 +656,7 @@ export default function FichaFornecedorPDF({ dados, anexoBase64, anexoMimeType }
 
           <View style={s.instrucDestaque}>
             <Text style={s.instrucDestaqueText}>
-              {"• Os pagamentos são realizados apenas nos dias 01, 11 e 21 de cada mês (ou no dia útil subsequente), decorrido o prazo acordado. O prazo se inicia após a emissão da nota fiscal."}
+              {"• Os pagamentos são realizados apenas nos dias 01, 11 e 21, ou, em caso da unidade GPA - GESTORES PRISIONAIS ASSOCIADOS / Ribeirão das Neves MG, dias 03 e 18 de cada mês (ou no dia útil subsequente), decorrido o prazo acordado. O prazo se inicia após a emissão da nota fiscal."}
             </Text>
           </View>
           <View style={[s.instrucDestaque, { marginBottom: 0 }]}>
@@ -669,14 +687,17 @@ export default function FichaFornecedorPDF({ dados, anexoBase64, anexoMimeType }
       </Page>
 
       {/* ── PÁGINA DE ANEXO (apenas se houver arquivo) ── */}
-      {anexoBase64 && (
-        <Page size="A4" style={s.anexoPage}>
+      {/* ── PÁGINAS DE ANEXO (uma para cada arquivo) ── */}
+      {anexoBase64.map((anexo, index) => (
+        <Page key={index} size="A4" style={s.anexoPage}>
           {/* Cabeçalho da página de anexo */}
           <View style={[s.headerBar, { marginBottom: 10 }]}>
             <View>
-              <Text style={s.headerTitle}>ANEXO — DOCUMENTAÇÃO DO FORNECEDOR</Text>
+              <Text style={s.headerTitle}>
+                ANEXO {index + 1} DE {anexo.length}
+              </Text>
               <Text style={s.headerSub}>
-                {d.razaoSocial || "Fornecedor"} · CNPJ {d.cnpj || "—"}
+                {d.razaoSocial || "Fornecedor"} · CNPJ {d.cnpj || "—"} · {anexo.nome || ""}
               </Text>
             </View>
             <View style={s.headerRight}>
@@ -688,7 +709,7 @@ export default function FichaFornecedorPDF({ dados, anexoBase64, anexoMimeType }
           {/* Imagem anexada */}
           <Image
             style={s.anexoImage}
-            src={`data:${anexoMimeType || "image/jpeg"};base64,${anexoBase64}`}
+            src={`data:${anexo.mimeType || "image/jpeg"};base64,${anexo.base64}`}
           />
 
           {/* Rodapé da página de anexo */}
@@ -699,7 +720,8 @@ export default function FichaFornecedorPDF({ dados, anexoBase64, anexoMimeType }
             <Text style={s.footerRed}>ANEXO — FICHA CADASTRAL</Text>
           </View>
         </Page>
-      )}
+      ))}
+
     </Document>
   );
 }

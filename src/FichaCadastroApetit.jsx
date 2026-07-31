@@ -46,6 +46,7 @@ const STATUS_COLORS = {
 
 // ─── Campos Obrigatórios por Tab ──────────────────────────────────────────────
 // key: campo no form | label: nome exibido no erro | tab: índice da aba
+// Observação: "observacoesControle" NÃO é obrigatório (uso interno da APETIT).
 const CAMPOS_OBRIGATORIOS = [
     // Tab 0 — Dados Cadastrais
     { key: "razaoSocial", label: "Razão Social", tab: 0, type: "text" },
@@ -251,6 +252,11 @@ const s = {
         fontSize: 14, color: colors.text, background: colors.errorBg, boxSizing: "border-box",
         outline: "none",
     },
+    textarea: {
+        width: "100%", padding: "9px 12px", border: `1px solid ${colors.border}`, borderRadius: 6,
+        fontSize: 14, color: colors.text, background: "#fff", boxSizing: "border-box",
+        outline: "none", resize: "vertical", minHeight: 80, fontFamily: "inherit",
+    },
     select: {
         width: "100%", padding: "9px 12px", border: `1px solid ${colors.border}`, borderRadius: 6,
         fontSize: 14, color: colors.text, background: "#fff", boxSizing: "border-box", cursor: "pointer",
@@ -308,8 +314,6 @@ function fileToBase64(file) {
             const base64 = reader.result.split(",")[1];
             resolve(base64);
         };
-
-
         reader.onerror = reject;
         reader.readAsDataURL(file);
     });
@@ -360,6 +364,7 @@ function baixarCSV(form) {
     URL.revokeObjectURL(url);
 }
 
+
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
 function Field({ label, flex, required, children }) {
@@ -382,6 +387,19 @@ function TextInput({ value, onChange, placeholder, type = "text", hasError }) {
             onChange={e => onChange(e.target.value)}
             placeholder={placeholder}
             style={hasError ? s.inputError : s.input}
+        />
+    );
+}
+
+// Campo de texto multilinha (usado para Observações)
+function TextArea({ value, onChange, placeholder, rows = 4 }) {
+    return (
+        <textarea
+            value={value}
+            onChange={e => onChange(e.target.value)}
+            placeholder={placeholder}
+            rows={rows}
+            style={s.textarea}
         />
     );
 }
@@ -446,8 +464,7 @@ export default function FichaCadastroApetit() {
     const [submitted, setSubmitted] = useState(false);
     const [cnpjStatus, setCnpjStatus] = useState(null);
     const [arquivo, setArquivo] = useState([]);
-    const [anexoBase64, setAnexoBase64] = useState(null);
-    const [anexoMimeType, setAnexoMimeType] = useState(null);
+    const [anexoBase64, setAnexoBase64] = useState([]);
     const [errosValidacao, setErrosValidacao] = useState([]);
     // Rastreia quais campos foram "tocados" para highlight individual
     const [tocados, setTocados] = useState({});
@@ -467,6 +484,8 @@ export default function FichaCadastroApetit() {
         opcaoSimples: "",
         responsavel: "",
         concordoInstrucoes: false,
+        // Campo de uso interno da APETIT — exibido na ficha em "Para Controle da APETIT"
+        observacoesControle: "",
     });
 
     const set = (key) => (val) => {
@@ -508,7 +527,7 @@ export default function FichaCadastroApetit() {
                 email: empresa.email || "",
                 naturezaJuridica: empresa.naturezaJuridica || "",
                 capitalSocial: empresa.capitalSocial || "",
-                opcaoSimples: empresa.opcaoSimples === "S" ? ["Sim!"] : ["Não!"],
+                opcaoSimples: empresa.opcaoSimples === "S" ? ["Sim"] : ["Não!"],
                 opcaoMei: empresa.opcaoMei || "",
                 dataInicioAtividades: empresa.dataInicioAtividades || "",
                 socios: empresa.socios || [],
@@ -519,7 +538,7 @@ export default function FichaCadastroApetit() {
             setCnpjStatus({ status: "Erro", motivo: err.message, loading: false });
         }
     }, [form.cnpj]);
-    
+
     // Troca de aba com validação
     const irParaProximaTab = () => {
         const erros = validarTab(form, tab);
@@ -536,17 +555,40 @@ export default function FichaCadastroApetit() {
         setTab(t => t + 1);
     };
 
+    // const handleAnexo = async (e) => {
+    //     const files = e.target.files;
+    //     if (!files || files.length === 0) return;
+    //     setArquivo(files);
+    //     try {
+    //         const base64 = await fileToBase64(files[0]);
+    //         setAnexoBase64(base64);
+    //         setAnexoMimeType(files[0].type);
+    //     } catch {
+    //         setAnexoBase64(null);
+    //         setAnexoMimeType(null);
+    //     }
+    // };
+
+
     const handleAnexo = async (e) => {
         const files = e.target.files;
         if (!files || files.length === 0) return;
-        setArquivo(files);
+
+        const listaArquivos = Array.from(files);
+        setArquivo(prev => [...prev, ...listaArquivos]);
+
         try {
-            const base64 = await fileToBase64(files[0]);
-            setAnexoBase64(base64);
-            setAnexoMimeType(files[0].type);
+            const convertidos = await Promise.all(
+                listaArquivos.map(async (file) => ({
+                    nome: file.name,
+                    mimeType: file.type,
+                    base64: await fileToBase64(file),
+                }))
+            );
+            // ✅ Mescla corretamente: mantém os anteriores + adiciona os novos
+            setAnexoBase64(prev => [...prev, ...convertidos]);
         } catch {
-            setAnexoBase64(null);
-            setAnexoMimeType(null);
+            setAnexoBase64([]);
         }
     };
 
@@ -631,39 +673,7 @@ export default function FichaCadastroApetit() {
                 {/* ── TAB 0: Dados Cadastrais ── */}
                 {tab === 0 && (
                     <>
-                        <div style={s.section}>
-                            <div style={s.sectionHeader}><span style={s.sectionTitle}>🏢 Identificação da Empresa</span></div>
-                            <div style={s.sectionBody}>
-                                <div style={s.row}>
-                                    <Field label="Razão Social" flex={2} required>
-                                        <TextInput value={form.razaoSocial} onChange={set("razaoSocial")} hasError={temErro("razaoSocial")} />
-                                    </Field>
-                                    <Field label="Nome Fantasia" flex={1}>
-                                        <TextInput value={form.nomeFantasia} onChange={set("nomeFantasia")} />
-                                    </Field>
-                                </div>
 
-                                <div style={s.row}>
-                                    <Field label="Endereço" flex={2} required>
-                                        <TextInput value={form.endereco} onChange={set("endereco")} hasError={temErro("endereco")} />
-                                    </Field>
-                                    <Field label="Bairro" required>
-                                        <TextInput value={form.bairro} onChange={set("bairro")} hasError={temErro("bairro")} />
-                                    </Field>
-                                </div>
-                                <div style={s.row}>
-                                    <Field label="CEP" required>
-                                        <TextInput value={form.cep} onChange={set("cep")} placeholder="00000-000" hasError={temErro("cep")} />
-                                    </Field>
-                                    <Field label="Cidade" flex={2} required>
-                                        <TextInput value={form.cidade} onChange={set("cidade")} hasError={temErro("cidade")} />
-                                    </Field>
-                                    <Field label="Estado" required>
-                                        <TextInput value={form.estado} onChange={set("estado")} placeholder="UF" hasError={temErro("estado")} />
-                                    </Field>
-                                </div>
-                            </div>
-                        </div>
 
                         <div style={s.section}>
                             <div style={s.sectionHeader}><span style={s.sectionTitle}>📄 Dados Fiscais</span></div>
@@ -714,6 +724,40 @@ export default function FichaCadastroApetit() {
                                 </div>
                             </div>
                         </div>
+                        <div style={s.section}>
+                            <div style={s.sectionHeader}><span style={s.sectionTitle}>🏢 Identificação da Empresa</span></div>
+                            <div style={s.sectionBody}>
+                                <div style={s.row}>
+                                    <Field label="Razão Social" flex={2} required>
+                                        <TextInput value={form.razaoSocial} onChange={set("razaoSocial")} hasError={temErro("razaoSocial")} />
+                                    </Field>
+                                    <Field label="Nome Fantasia" flex={1}>
+                                        <TextInput value={form.nomeFantasia} onChange={set("nomeFantasia")} />
+                                    </Field>
+                                </div>
+                                <div style={s.row}>
+                                    <Field label="Endereço" flex={2} required>
+                                        <TextInput value={form.endereco} onChange={set("endereco")} hasError={temErro("endereco")} />
+                                    </Field>
+                                    <Field label="Bairro" required>
+                                        <TextInput value={form.bairro} onChange={set("bairro")} hasError={temErro("bairro")} />
+                                    </Field>
+                                </div>
+                                <div style={s.row}>
+                                    <Field label="CEP" required>
+                                        <TextInput value={form.cep} onChange={set("cep")} placeholder="00000-000" hasError={temErro("cep")} />
+                                    </Field>
+                                    <Field label="Cidade" flex={2} required>
+                                        <TextInput value={form.cidade} onChange={set("cidade")} hasError={temErro("cidade")} />
+                                    </Field>
+                                    <Field label="Estado" required>
+                                        <TextInput value={form.estado} onChange={set("estado")} placeholder="UF" hasError={temErro("estado")} />
+                                    </Field>
+                                </div>
+                            </div>
+                        </div>
+
+
 
                         <div style={s.section}>
                             <div style={s.sectionHeader}><span style={s.sectionTitle}>📞 Contatos</span></div>
@@ -866,7 +910,7 @@ export default function FichaCadastroApetit() {
                         <div style={s.instrucoes}>
                             <p style={s.instrTitle}>ℹ️ Informações de Pagamento</p>
                             {[
-                                "Os pagamentos são realizados apenas nos dias 01, 11 e 21  ou, em caso da unidade GPA Ribeirão das Neves, dias 03 e 18 de cada mês (ou no dia útil subsequente).",
+                                "Os pagamentos são realizados apenas nos dias 01, 11 e 21  ou, em caso da unidade GPA - GESTORES PRISIONAIS ASSOCIADOS / Ribeirão das Neves - MG, dias 03 e 18 de cada mês (ou no dia útil subsequente).",
                                 "O prazo de pagamento se inicia após a emissão da nota fiscal.",
                                 "O Grupo Dela Foods não autoriza o desconto ou antecipação de seus títulos junto a quaisquer instituições financeiras.",
                                 "O beneficiário do título deve ser OBRIGATORIAMENTE o emissor da NF.",
@@ -891,6 +935,21 @@ export default function FichaCadastroApetit() {
                                         onChange={set("responsavel")}
                                         placeholder="nome@empresa.com"
                                         hasError={temErro("responsavel")}
+                                    />
+                                </Field>
+                            </div>
+                        </div>
+
+                        {/* ── PARA CONTROLE DA APETIT (uso interno) ── */}
+                        <div style={s.section}>
+                            <div style={s.sectionHeader}><span style={s.sectionTitle}>🗂️ Para Controle da APETIT</span></div>
+                            <div style={s.sectionBody}>
+                                <Field label="Observações">
+                                    <TextArea
+                                        value={form.observacoesControle}
+                                        onChange={set("observacoesControle")}
+                                        placeholder="Observações internas sobre o cadastro deste fornecedor..."
+                                        rows={4}
                                     />
                                 </Field>
                             </div>
@@ -922,7 +981,7 @@ export default function FichaCadastroApetit() {
                                     style={{ ...s.checkbox, marginTop: 2 }}
                                 />
                                 <span style={{ fontSize: 13, color: "#5D4037", lineHeight: 1.4 }}>
-                                    <strong>Li e concordo</strong> que os pagamentos são realizados apenas nos dias 01, 11 e 21 de cada mês (ou no dia útil subsequente), com prazo iniciado após a emissão da nota fiscal, e que o Grupo Dela Foods <strong>não autoriza</strong> desconto ou antecipação de seus títulos junto a instituições financeiras — o beneficiário do título deve ser obrigatoriamente o emissor da NF.
+                                    <strong>Li e concordo</strong> que os pagamentos são realizados apenas nos dias 01, 11 e 21  ou, em caso da unidade GPA - GESTORES PRISIONAIS ASSOCIADOS / Ribeirão das Neves MG, dias 03 e 18 de cada mês (ou no dia útil subsequente), com prazo iniciado após a emissão da nota fiscal, e que o Grupo Dela Foods <strong>não autoriza</strong> desconto ou antecipação de seus títulos junto a instituições financeiras — o beneficiário do título deve ser obrigatoriamente o emissor da NF.
                                     <span style={s.asterisk}>*</span>
                                 </span>
                             </label>
@@ -996,6 +1055,7 @@ export default function FichaCadastroApetit() {
                                 type="file"
                                 accept="image/*"
                                 onChange={handleAnexo}
+                                multiple
                             />
                             <label
                                 htmlFor="anexo"
@@ -1010,9 +1070,10 @@ export default function FichaCadastroApetit() {
                                 }}
                             >
                                 <MdOutlineAttachFile />
-                                {arquivo.length > 0 ? arquivo[0].name : "Carregar Anexo"}
+                                {arquivo.length > 0
+                                    ? `${arquivo.length} arquivo${arquivo.length > 1 ? "s" : ""} selecionado${arquivo.length > 1 ? "s" : ""}`
+                                    : "Carregar Anexo(s)"}
                             </label>
-
                             <button
                                 style={s.btnSecondary}
                                 onClick={() => baixarCSV(form)}
@@ -1027,7 +1088,6 @@ export default function FichaCadastroApetit() {
                                     <FichaFornecedorPDF
                                         dados={form}
                                         anexoBase64={anexoBase64}
-                                        anexoMimeType={anexoMimeType}
                                     />
                                 }
                                 fileName={`Ficha_${form.razaoSocial || "Fornecedor"}.pdf`}
