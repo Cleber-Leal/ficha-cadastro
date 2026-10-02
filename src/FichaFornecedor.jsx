@@ -256,6 +256,18 @@ const s = StyleSheet.create({
     minHeight: 22,
   },
 
+  // Pessoas de Contato (dinâmico)
+  contatoRowPdf: {
+    flexDirection: "row",
+    marginBottom: 3,
+    gap: 5,
+  },
+  contatoEmpty: {
+    fontSize: 6.5,
+    color: "#CCCCCC",
+    fontStyle: "italic",
+  },
+
   // Categorias
   catSection: {
     marginBottom: 3,
@@ -400,6 +412,11 @@ export default function FichaFornecedorPDF({ dados, anexoBase64 = [] }) {
     return { full: c, cat: parts[2] || c, grupo: parts[0] || "" };
   });
 
+  // Pessoas de Contato — lista dinâmica preenchida no formulário (aba Dados Cadastrais)
+  const contatosPreenchidos = (d.contatos || []).filter(
+    (c) => (c?.nome && c.nome.trim()) || (c?.email && c.email.trim()) || (c?.telefone && c.telefone.trim())
+  );
+
   return (
     <Document title={`${d.razaoSocial || "Fornecedor"} - ${d.cnpj ? d.cnpj.replace(/\D/g, "") : ""}`}>
       <Page size="A4" style={s.page}>
@@ -469,8 +486,36 @@ export default function FichaFornecedorPDF({ dados, anexoBase64 = [] }) {
                   <Text style={s.fieldValue}>{d.mesmoCnpj || "—"}</Text>
                 </View>
               </View>
-              <Field label="Nome Contato Financeiro" value={d.nomeFinanceiro} flex={1.5} />
-              <Field label="Cargo / E-mail Financeiro" value={d.cargoEmailFinanceiro} flex={1.5} />
+            </View>
+
+            {/* ── Outras Pessoas de Contato (dinâmico: Cotação, Pedidos, etc.) ── */}
+            <View style={{ marginTop: 3, paddingTop: 3, borderTop: `0.5pt solid ${BORDER}` }}>
+              <Text style={[s.fieldLabel, { marginBottom: 2 }]}>Outras Pessoas de Contato</Text>
+              {contatosPreenchidos.length > 0 ? (
+                contatosPreenchidos.map((c, i) => {
+                  const tipoLabel = { N: "Comercial", P: "Pedido", C: "Cotação", T: "Todos" }[c.tipoContato] || "—";
+                  return (
+                    <View key={i} style={s.contatoRowPdf}>
+                      <Field label={`Nome Contato ${i + 1}`} value={c.nome} flex={1.5} />
+                      <Field label="Cargo / E-mail" value={c.email} flex={1.5} />
+                      <Field label="Telefone" value={c.telefone} flex={1} />
+                      <Field label="Tipo de Contato" value={tipoLabel} flex={1} />
+                    </View>
+                  );
+                })
+              ) : (
+                <Text style={s.contatoEmpty}>Nenhum contato adicional informado</Text>
+              )}
+            </View>
+          </View>
+        </View>
+
+        {/* ── SETOR DE ORIGEM ── */}
+        <View style={s.sectionWrap}>
+          <SectionHeader title="Setor de Origem" />
+          <View style={s.sectionBody}>
+            <View style={s.row}>
+              <Field label="Setor" value={d.setor} flex={1} />
             </View>
           </View>
         </View>
@@ -686,7 +731,6 @@ export default function FichaFornecedorPDF({ dados, anexoBase64 = [] }) {
 
       </Page>
 
-      {/* ── PÁGINA DE ANEXO (apenas se houver arquivo) ── */}
       {/* ── PÁGINAS DE ANEXO (uma para cada arquivo) ── */}
       {anexoBase64.map((anexo, index) => (
         <Page key={index} size="A4" style={s.anexoPage}>
@@ -694,7 +738,7 @@ export default function FichaFornecedorPDF({ dados, anexoBase64 = [] }) {
           <View style={[s.headerBar, { marginBottom: 10 }]}>
             <View>
               <Text style={s.headerTitle}>
-                ANEXO {index + 1} DE {anexo.length}
+                ANEXO {index + 1} DE {anexoBase64.length}
               </Text>
               <Text style={s.headerSub}>
                 {d.razaoSocial || "Fornecedor"} · CNPJ {d.cnpj || "—"} · {anexo.nome || ""}

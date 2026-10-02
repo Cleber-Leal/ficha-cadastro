@@ -59,8 +59,6 @@ const CAMPOS_OBRIGATORIOS = [
     { key: "telefoneCel", label: "Telefone Celular", tab: 0, type: "text" },
     { key: "nomeComercial", label: "Nome Contato Comercial", tab: 0, type: "text" },
     { key: "cargoEmailComercial", label: "Cargo / E-mail Comercial", tab: 0, type: "text" },
-    { key: "nomeFinanceiro", label: "Nome Contato Financeiro", tab: 0, type: "text" },
-    { key: "cargoEmailFinanceiro", label: "Cargo / E-mail Financeiro", tab: 0, type: "text" },
     { key: "mesmoCnpj", label: "Mesmo Fornecedor c/ Mudança CNPJ?", tab: 0, type: "text" },
 
     // Tab 1 — Insumos e Regiões
@@ -99,7 +97,7 @@ function validarTab(form, tabIndex) {
 }
 
 // ─── Data from XLSX ───────────────────────────────────────────────────────────
-
+const SETOR = ["Selecionar", "Suprimentos", "Comercial", "Jurídico", "Operação", "Marketing", "TI", "Financeiro", "Controladoria", "Industria"];
 const INSUMOS = [
     "Perecíveis", "Hortifruti", "Estocáveis", "Eventos",
     "Lanchonete", "Indiretos", "Padaria", "Imobilizado",
@@ -261,6 +259,10 @@ const s = {
         width: "100%", padding: "9px 12px", border: `1px solid ${colors.border}`, borderRadius: 6,
         fontSize: 14, color: colors.text, background: "#fff", boxSizing: "border-box", cursor: "pointer",
     },
+    select2: {
+        width: "100%", padding: "9px 8px", border: `1px solid ${colors.border}`, borderRadius: 6,
+        fontSize: 13, color: colors.text, background: "#fff", boxSizing: "border-box", cursor: "pointer",
+    },
     selectError: {
         width: "100%", padding: "9px 12px", border: `1.5px solid ${colors.error}`, borderRadius: 6,
         fontSize: 14, color: colors.text, background: colors.errorBg, boxSizing: "border-box", cursor: "pointer",
@@ -303,6 +305,29 @@ const s = {
     errorItem: { fontSize: 13, color: colors.error, marginBottom: 3 },
     // Asterisco de obrigatório
     asterisk: { color: colors.error, marginLeft: 2 },
+    // Contatos dinâmicos
+    contatoRow: { display: "flex", gap: 12, marginBottom: 10, alignItems: "flex-end", flexWrap: "wrap" },
+    btnRemoveContato: {
+        background: "#fff", color: colors.error, border: `1px solid ${colors.error}`,
+        borderRadius: 6, padding: "9px 14px", cursor: "pointer", fontSize: 13, height: 38, whiteSpace: "nowrap",
+    },
+    btnAddContato: {
+        background: "#fff", color: colors.primary, border: `1.5px dashed ${colors.primary}`,
+        borderRadius: 7, padding: "10px 18px", fontSize: 13, fontWeight: 600, cursor: "pointer", marginTop: 4,
+    },
+    // Anexos (chips com opção de remover)
+    anexoList: { display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12, width: "100%" },
+    anexoChip: {
+        display: "inline-flex", alignItems: "center", gap: 8,
+        background: "#fff", border: `1px solid ${colors.border}`, borderRadius: 20,
+        padding: "6px 8px 6px 14px", fontSize: 12, color: colors.text, maxWidth: 280,
+    },
+    anexoChipNome: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+    anexoChipRemove: {
+        background: colors.error, color: "#fff", border: "none", borderRadius: "50%",
+        width: 18, height: 18, minWidth: 18, fontSize: 12, lineHeight: "18px", cursor: "pointer",
+        display: "flex", alignItems: "center", justifyContent: "center", padding: 0, flexShrink: 0,
+    },
 };
 
 // ─── Converte File para base64 ────────────────────────────────────────────────
@@ -324,8 +349,16 @@ function gerarCSV(form) {
     const cabecalho = [
         "CNPJ", "Razão Social", "Nome Fantasia",
         "Prazo de Pagamento", "Banco", "Agência", "Conta Corrente",
-        "Forma de Pagamento",
+        "Forma de Pagamento", "Outros Contatos (Nome / E-mail)",
     ];
+    const tipoContatoLabel = { N: "Comercial", P: "Pedido", C: "Cotacão", T: "Todos" };
+    const outrosContatos = (form.contatos || [])
+        .filter(c => c.nome || c.email || c.telefone)
+        .map(c => {
+            const tipo = tipoContatoLabel[c.tipoContato] || "";
+            return `${c.nome || ""} <${c.email || ""}> [Tipo: ${tipo}; Telefone: ${c.telefone || ""}]`;
+        })
+        .join(" | ");
     const linha = [
         form.cnpj || "",
         form.razaoSocial || "",
@@ -335,6 +368,7 @@ function gerarCSV(form) {
         form.agencia || "",
         form.contaCorrente || "",
         (form.formasPagamento || []).join(" / "),
+        outrosContatos,
     ];
 
     const escapar = (campo) => {
@@ -454,6 +488,61 @@ function ErrorBox({ erros }) {
     );
 }
 
+// Linha de um "Outro Contato" dinâmico:
+// Tipo de Contato + Nome + E-mail + Telefone + botão remover.
+// Recebe tudo via props — não depende de nenhuma variável externa/escopo do form.
+function ContatoRow({ index, contato, onChange, onRemove, podeRemover }) {
+    return (
+        <div style={s.contatoRow}>
+
+            <Field label="Tipo de Contato" flex={2}>
+                <select
+                    value={contato.tipoContato}
+                    onChange={(e) => onChange(index, "tipoContato", e.target.value)}
+                    style={s.select}
+                >
+                    <option value="">Nenhum</option>
+                    <option value="P">Pedido</option>
+                    <option value="C">Cotação</option>
+                    <option value="T">Financeiro</option>
+                </select>
+            </Field>
+            <Field label={`Nome Contato ${index + 1}`} flex={2}>
+                <TextInput
+                    value={contato.nome}
+                    onChange={(val) => onChange(index, "nome", val)}
+                    placeholder="Nome completo"
+                />
+            </Field>
+            <Field label="Cargo / E-mail" flex={2}>
+                <TextInput
+                    value={contato.email}
+                    onChange={(val) => onChange(index, "email", val)}
+                    placeholder="cargo@empresa.com"
+                />
+            </Field>
+            <Field label="Telefone" flex={1.5}>
+                <TextInput
+                    value={contato.telefone}
+                    onChange={(val) => onChange(index, "telefone", val)}
+                    placeholder="(00) 00000-0000"
+                />
+            </Field>
+
+            {podeRemover && (
+                <button
+                    type="button"
+                    onClick={() => onRemove(index)}
+                    style={s.btnRemoveContato}
+                    title="Remover este contato"
+                >
+                    🗑 Remover
+                </button>
+            )}
+        </div>
+    );
+}
+
 // ─── TABS ─────────────────────────────────────────────────────────────────────
 const TABS = ["Dados Cadastrais", "Insumos e Regiões", "Pagamento", "Resumo"];
 
@@ -475,7 +564,6 @@ export default function FichaCadastroApetit() {
         cnpj: "", inscMunicipal: "", inscEstadual: "",
         telefoneFix: "", telefoneCel: "",
         nomeComercial: "", cargoEmailComercial: "",
-        nomeFinanceiro: "", cargoEmailFinanceiro: "",
         mesmoCnpj: "",
         insumos: [], regioes: [], outraUF: "",
         formasPagamento: [], prazo: "", banco: "", agencia: "", contaCorrente: "",
@@ -484,6 +572,12 @@ export default function FichaCadastroApetit() {
         opcaoSimples: "",
         responsavel: "",
         concordoInstrucoes: false,
+
+        // ── Pessoas de Contato (Cotação / Pedidos / outros) ──
+        // Lista dinâmica: começa com 1 contato vazio; o botão "Criar Novo Contato" adiciona mais.
+        contatos: [{ nome: "", email: "", telefone: "", tipoContato: "" }],
+        setor: "",
+
         // Campo de uso interno da APETIT — exibido na ficha em "Para Controle da APETIT"
         observacoesControle: "",
     });
@@ -536,6 +630,7 @@ export default function FichaCadastroApetit() {
             setCnpjStatus({ ...validacao, loading: false });
         } catch (err) {
             setCnpjStatus({ status: "Erro", motivo: err.message, loading: false });
+            console.log("Erro ao buscar CNPJ:", err);
         }
     }, [form.cnpj]);
 
@@ -555,21 +650,7 @@ export default function FichaCadastroApetit() {
         setTab(t => t + 1);
     };
 
-    // const handleAnexo = async (e) => {
-    //     const files = e.target.files;
-    //     if (!files || files.length === 0) return;
-    //     setArquivo(files);
-    //     try {
-    //         const base64 = await fileToBase64(files[0]);
-    //         setAnexoBase64(base64);
-    //         setAnexoMimeType(files[0].type);
-    //     } catch {
-    //         setAnexoBase64(null);
-    //         setAnexoMimeType(null);
-    //     }
-    // };
-
-
+    // ── Anexos ──────────────────────────────────────────────────────────────
     const handleAnexo = async (e) => {
         const files = e.target.files;
         if (!files || files.length === 0) return;
@@ -585,11 +666,41 @@ export default function FichaCadastroApetit() {
                     base64: await fileToBase64(file),
                 }))
             );
-            // ✅ Mescla corretamente: mantém os anteriores + adiciona os novos
+            // Mescla corretamente: mantém os anteriores + adiciona os novos
             setAnexoBase64(prev => [...prev, ...convertidos]);
         } catch {
             setAnexoBase64([]);
         }
+
+        // Permite selecionar o mesmo arquivo novamente depois de removê-lo
+        e.target.value = "";
+    };
+
+    // Remove um anexo específico (em caso de upload errado), tanto da lista
+    // de exibição (arquivo) quanto da lista usada para gerar o PDF (anexoBase64).
+    const removerAnexo = (index) => {
+        setArquivo(prev => prev.filter((_, i) => i !== index));
+        setAnexoBase64(prev => prev.filter((_, i) => i !== index));
+    };
+
+    // ── Contatos dinâmicos ──────────────────────────────────────────────────
+    const atualizarContato = (index, campo, valor) => {
+        setForm(f => {
+            const novosContatos = [...f.contatos];
+            novosContatos[index] = { ...novosContatos[index], [campo]: valor };
+            return { ...f, contatos: novosContatos };
+        });
+    };
+
+    const adicionarContato = () => {
+        setForm(f => ({
+            ...f,
+            contatos: [...f.contatos, { nome: "", email: "", telefone: "", tipoContato: "" }],
+        }));
+    };
+
+    const removerContato = (index) => {
+        setForm(f => ({ ...f, contatos: f.contatos.filter((_, i) => i !== index) }));
     };
 
     // Category selectors
@@ -673,8 +784,6 @@ export default function FichaCadastroApetit() {
                 {/* ── TAB 0: Dados Cadastrais ── */}
                 {tab === 0 && (
                     <>
-
-
                         <div style={s.section}>
                             <div style={s.sectionHeader}><span style={s.sectionTitle}>📄 Dados Fiscais</span></div>
                             <div style={s.sectionBody}>
@@ -757,8 +866,6 @@ export default function FichaCadastroApetit() {
                             </div>
                         </div>
 
-
-
                         <div style={s.section}>
                             <div style={s.sectionHeader}><span style={s.sectionTitle}>📞 Contatos</span></div>
                             <div style={s.sectionBody}>
@@ -778,14 +885,32 @@ export default function FichaCadastroApetit() {
                                         <TextInput value={form.cargoEmailComercial} onChange={set("cargoEmailComercial")} hasError={temErro("cargoEmailComercial")} />
                                     </Field>
                                 </div>
-                                <div style={s.row}>
-                                    <Field label="Nome Contato Financeiro" flex={2} required>
-                                        <TextInput value={form.nomeFinanceiro} onChange={set("nomeFinanceiro")} hasError={temErro("nomeFinanceiro")} />
-                                    </Field>
-                                    <Field label="Cargo / E-mail" flex={2} required>
-                                        <TextInput value={form.cargoEmailFinanceiro} onChange={set("cargoEmailFinanceiro")} hasError={temErro("cargoEmailFinanceiro")} />
-                                    </Field>
+
+                                {/* ── Pessoas de Contato dinâmicas (Cotação, Pedidos, etc.) ── */}
+                                <div style={{ marginTop: 8, marginBottom: 18 }}>
+                                    <label style={s.label}>Outras Pessoas de Contato</label>
+
+
+                                    {form.contatos.map((contato, index) => (
+                                        <ContatoRow
+                                            key={index}
+                                            index={index}
+                                            contato={contato}
+                                            onChange={atualizarContato}
+                                            onRemove={removerContato}
+                                            podeRemover={form.contatos.length > 1}
+                                        />
+                                    ))}
+
+                                    <button
+                                        type="button"
+                                        style={s.btnAddContato}
+                                        onClick={adicionarContato}
+                                    >
+                                        + Criar Novo Contato
+                                    </button>
                                 </div>
+
                                 <div style={{ marginTop: 4 }}>
                                     <label style={s.label}>
                                         Mesmo Fornecedor com Mudança de CNPJ? <span style={s.asterisk}>*</span>
@@ -805,6 +930,21 @@ export default function FichaCadastroApetit() {
                 {/* ── TAB 1: Insumos e Regiões ── */}
                 {tab === 1 && (
                     <>
+                        <div style={s.section}>
+                            <div style={s.sectionHeader}><span style={s.sectionTitle}>🗂️ Setor de Origem <span style={s.asterisk}>*</span></span></div>
+                            <select
+                                value={form.setor}
+                                onChange={(e) => setForm(f => ({ ...f, setor: e.target.value }))}
+                                style={s.select}
+                                required
+                                hasError={temErro("setor")}
+                            >
+                                {SETOR.map((setor, i) => (
+                                    <option key={i} value={setor}>{setor}</option>
+                                ))}
+                            </select>
+                        </div>
+
                         <div style={s.section}>
                             <div style={s.sectionHeader}><span style={s.sectionTitle}>📦 Insumos Fornecidos <span style={s.asterisk}>*</span></span></div>
                             <div style={s.sectionBody}>
@@ -996,6 +1136,20 @@ export default function FichaCadastroApetit() {
                                 ]
                             },
                             {
+                                title: "📇 Pessoas de Contato", rows:
+                                    form.contatos.filter(c => c.nome || c.email || c.telefone).length > 0
+                                        ? form.contatos
+                                            .filter(c => c.nome || c.email || c.telefone)
+                                            .map((c, i) => {
+                                                const tipoLabel = { N: "Comercial", P: "Pedido", C: "Cotação", T: "Todos" }[c.tipoContato] || "—";
+                                                return [
+                                                    `Contato ${i + 1}`,
+                                                    `${c.nome || "—"} ${c.email ? `(${c.email})` : ""} · Tel: ${c.telefone || "—"} · Tipo: ${tipoLabel}`,
+                                                ];
+                                            })
+                                        : [["Contatos", "—"]]
+                            },
+                            {
                                 title: "📦 Insumos e Regiões", rows: [
                                     ["Insumos", form.insumos.join(", ") || "—"],
                                     ["Regiões", [...form.regioes, form.outraUF].filter(Boolean).join(", ") || "—"],
@@ -1082,7 +1236,6 @@ export default function FichaCadastroApetit() {
                                 📊 Baixar CSV
                             </button>
 
-
                             <PDFDownloadLink
                                 document={
                                     <FichaFornecedorPDF
@@ -1098,6 +1251,25 @@ export default function FichaCadastroApetit() {
                                     </button>
                                 )}
                             </PDFDownloadLink>
+
+                            {/* ── Lista de anexos com opção de remover (upload errado) ── */}
+                            {arquivo.length > 0 && (
+                                <div style={s.anexoList}>
+                                    {arquivo.map((file, idx) => (
+                                        <span key={`${file.name}-${idx}`} style={s.anexoChip}>
+                                            <span style={s.anexoChipNome} title={file.name}>{file.name}</span>
+                                            <button
+                                                type="button"
+                                                onClick={() => removerAnexo(idx)}
+                                                style={s.anexoChipRemove}
+                                                title="Remover este anexo"
+                                            >
+                                                ×
+                                            </button>
+                                        </span>
+                                    ))}
+                                </div>
+                            )}
                         </>
                     )}
                 </div>
