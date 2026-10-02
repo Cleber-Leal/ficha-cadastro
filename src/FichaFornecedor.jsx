@@ -493,7 +493,7 @@ export default function FichaFornecedorPDF({ dados, anexoBase64 = [] }) {
               <Text style={[s.fieldLabel, { marginBottom: 2 }]}>Outras Pessoas de Contato</Text>
               {contatosPreenchidos.length > 0 ? (
                 contatosPreenchidos.map((c, i) => {
-                  const tipoLabel = { N: "Comercial", P: "Pedido", C: "Cotação", T: "Todos" }[c.tipoContato] || "—";
+                  const tipoLabel = { N: "Comercial", P: "Pedido", C: "Cotacao", T: "Todos" }[c.tipoContato] || "—";
                   return (
                     <View key={i} style={s.contatoRowPdf}>
                       <Field label={`Nome Contato ${i + 1}`} value={c.nome} flex={1.5} />

@@ -1141,7 +1141,7 @@ export default function FichaCadastroApetit() {
                                         ? form.contatos
                                             .filter(c => c.nome || c.email || c.telefone)
                                             .map((c, i) => {
-                                                const tipoLabel = { N: "Comercial", P: "Pedido", C: "Cotação", T: "Todos" }[c.tipoContato] || "—";
+                                                const tipoLabel = { N: "Comercial", P: "Pedido", C: "Cotacao", T: "Todos" }[c.tipoContato] || "—";
                                                 return [
                                                     `Contato ${i + 1}`,
                                                     `${c.nome || "—"} ${c.email ? `(${c.email})` : ""} · Tel: ${c.telefone || "—"} · Tipo: ${tipoLabel}`,
